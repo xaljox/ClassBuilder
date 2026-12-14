@@ -2,7 +2,7 @@
 *
 * Project:       ClassBuilder v3.0
 * File:          MemberAndMethodGroupContext.h
-* Creation date: August 24, 2026 14:03
+* Creation date: December 14, 2026 22:46
 * Author:        Jimmy Venema
 * Purpose:       Declaration of class 'MemberAndMethodGroupContext'
 *

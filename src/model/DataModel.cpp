@@ -2,7 +2,7 @@
 *
 * Project:       ClassBuilder v3.0
 * File:          DataModel.cpp
-* Creation date: August 24, 2026 14:03
+* Creation date: December 14, 2026 22:46
 * Author:        Jimmy Venema
 * Purpose:       Method implementations of class 'DataModel'
 *
@@ -2038,7 +2038,12 @@ void DataModel::OnUndoRedoChanged(DataModelDocObject* pOldState)
 
 void DataModel::ReadAllFiles(ParseLogInterface* pDialog, bool unconditional)
 {//@CODE_941
-    SaveState();
+    // No undo step up front: the parser makes one (SaveState) only for what
+    // really differs from the model. A file that is merely touched -- a git
+    // checkout or pull rewrites it with the same text -- then leaves the model,
+    // and so the .cbz, unmodified. Whether anything changed shows as a new
+    // entry at the end of the undo list.
+    UndoBase* pLastUndo = GetDataModelDoc()->GetLastUndoBase();
     int version = GetDataModelDoc()->GetVersion();
     int newVersion = version;
     
@@ -2063,7 +2068,14 @@ void DataModel::ReadAllFiles(ParseLogInterface* pDialog, bool unconditional)
     if (version != newVersion)
         GetDataModelDoc()->SetVersion(newVersion);
 
-    // SaveState at the top already dirtied the doc (two-place dirty rule).
+    // Something was read in: record the DataModel too, before its _lastSave
+    // moves (_maxLastSave is not serialized, so the snapshot holds the old
+    // _lastSave). Nothing read in: _lastSave still moves, so this session does
+    // not see the touched files as edited outside ClassBuilder, but the doc
+    // stays unmodified -- until the next save the files are read again on
+    // open, again without changing anything.
+    if (GetDataModelDoc()->GetLastUndoBase() != pLastUndo)
+        SaveState();
     pDialog->AddLog("- Ready");
     _lastSave = _maxLastSave;
 }//@CODE_941

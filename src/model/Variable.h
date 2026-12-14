@@ -2,14 +2,11 @@
 *
 * Project:       ClassBuilder v3.0
 * File:          Variable.h
-* Creation date: August 24, 2026 14:03
+* Creation date: December 14, 2026 22:46
 * Author:        Jimmy Venema
 * Purpose:       Declaration of class 'Variable'
 *
 * Modifications: @INSERT_MODIFICATIONS(* )
-* December 14, 2026 21:35 
-*     Updated interface of method 'SetReferenceReference'
-*     Updated member '_referenceReference'
 *
 * Copyright 2026, Jimmy Venema
 * Licensed under the MIT License (see the LICENSE file).

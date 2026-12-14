@@ -2,31 +2,11 @@
 *
 * Project:       ClassBuilder v3.0
 * File:          CbStringBuilder.h
-* Creation date: August 24, 2026 14:03
+* Creation date: December 14, 2026 22:46
 * Author:        Jimmy Venema
 * Purpose:       Declaration of class 'CbStringBuilder'
 *
 * Modifications: @INSERT_MODIFICATIONS(* )
-* October 29, 2026 11:58 
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-* August 24, 2026 14:03 JV License text updated
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
-*     Update comment header
 *
 * Copyright 2026, Jimmy Venema
 * Licensed under the MIT License (see the LICENSE file).

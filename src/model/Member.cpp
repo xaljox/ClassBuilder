@@ -2,15 +2,11 @@
 *
 * Project:       ClassBuilder v3.0
 * File:          Member.cpp
-* Creation date: August 24, 2026 14:03
+* Creation date: December 14, 2026 22:46
 * Author:        Jimmy Venema
 * Purpose:       Method implementations of class 'Member'
 *
 * Modifications: @INSERT_MODIFICATIONS(* )
-* October 29, 2026 12:11 
-*     Added method 'SetConstexpr'
-*     Added method 'GetConstexpr'
-*     Added member '_constexpr'
 *
 * Copyright 2026, Jimmy Venema
 * Licensed under the MIT License (see the LICENSE file).
