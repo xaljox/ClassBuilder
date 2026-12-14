@@ -187,6 +187,22 @@ The SHARED `mac-patched` preset stays for fast dev iteration; `mac-static` is th
 ship build. (Both drop away once brew ships Qt ≥ 6.11.2 and you no longer need the
 local patched Qt.)
 
+### Qt patch REQUIRED on macOS 27.2+: colour-space use-after-free (2026-12-14)
+
+After the macOS 27.2.1 update, every .cbz open crashed (SIGTRAP in
+`CGImageCreate`, reached from `Cb_BeginWaitCursor` → `Qt::WaitCursor`). The cause
+is a Qt 6.11.1 bug, not a CB bug: `qt_mac_cgImageFormatForImage()` hands out a
+colour space it has already released. That used to work only because CoreGraphics
+cached the colour space. Fixed by
+[qt-patches/qtbase-6.11.1-cgimage-colorspace-uaf.patch](qt-patches/qtbase-6.11.1-cgimage-colorspace-uaf.patch)
+(Darwin-only code: Windows/Linux don't need it). **Every macOS Qt build CB links
+must carry it**: the static arm64 `~/Qt-6.11.1-static-13` has it (rebuilt
+2026-12-14); the static x86_64 and the shared dev Qt use the same patched source
+but still need a rebuild. It is not known whether a newer Qt fixes this, so the
+local patched Qt does not simply go away with brew's 6.11.2. Before moving to a
+newer Qt (6.12 is the plan, once it is out and stable), check that function in
+`src/gui/painting/qcoregraphics.mm`.
+
 ### Still open (deferred, not build blockers)
 - **Dialog field-height inconsistency → a native-mimicking `QProxyStyle`.**
   macOS' native `QLineEdit` is noticeably shorter than `QComboBox`, so a dialog

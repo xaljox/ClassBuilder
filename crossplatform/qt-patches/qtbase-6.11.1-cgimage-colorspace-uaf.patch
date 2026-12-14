@@ -1,0 +1,89 @@
+Qt 6.11.1 (qtbase) — fix a use-after-free of the colour space in
+QImage::toCGImage() and friends (macOS / Apple only; the code is Darwin-only,
+Windows and Linux builds don't need this).
+
+SYMPTOM: on macOS 27.2 ClassBuilder crashed (EXC_BREAKPOINT / SIGTRAP) the
+moment any .cbz was opened: Finder double-click, File > Open, the VS Code
+cbz-open extension. Stack:
+  CClassBuilderDoc::OnOpenDocument -> Cb_BeginWaitCursor
+  -> QGuiApplication::setOverrideCursor(Qt::WaitCursor)
+  -> QCocoaCursor::createCursorData (Qt builds the wait cursor from
+     spincursor.png) -> +[NSImage imageFromQImage:] -> QImage::toCGImage
+  -> CGImageCreate -> CGColorSpaceGetType -> CFGetTypeID  (trap)
+The same binary worked before the macOS 27.2.1 update (2026-11-16).
+
+WHY: qt_mac_cgImageFormatForImage() creates the colour space in a
+QCFType<CGColorSpaceRef> and returns it as the raw `colorSpace` pointer of a
+vImage_CGImageFormat. The QCFType releases it on return, so every caller gets
+a dangling pointer. That happened to work while CoreGraphics kept the colour
+space cached (the sRGB / ICC colour spaces were effectively immortal); macOS
+27.2 really frees it. Any QImage that goes through toCGImage() can hit it
+(cursors, NSImage icons, drag pixmaps), plus QMacCGContext and CoreText glyph
+rendering, which use the same helper.
+
+FIX: the helper hands the colour space out at +1 (a raw CGColorSpaceRef, not a
+QCFType), and each of its three callers adopts it in a
+QCFType<CGColorSpaceRef> that lives until after CGImageCreate /
+CGBitmapContextCreate (both retain what they keep).
+
+WHEN TO DROP: once building against a Qt that no longer has this bug — check
+qt_mac_cgImageFormatForImage() in src/gui/painting/qcoregraphics.mm of the new
+version first (the plan is to move to Qt 6.12 once it is out and stable
+enough). Not yet checked whether upstream already fixed it.
+
+Apply in the qtbase source root:  patch -p1 < this-file
+
+--- a/src/gui/painting/qcoregraphics.mm
++++ b/src/gui/painting/qcoregraphics.mm
+@@ -27,6 +27,12 @@
+ 
+ // ---------------------- Images ----------------------
+ 
++// The colorSpace of the returned format is OWNED by the caller (+1): adopt it
++// in a QCFType<CGColorSpaceRef> and keep that alive until the CGImage / bitmap
++// context is created. (Stock 6.11.1 released it on return, handing out a
++// dangling pointer that only worked while CoreGraphics kept the colour space
++// cached; macOS 27.2 frees it -> crash in CGImageCreate, e.g. on the first
++// Qt::WaitCursor. ClassBuilder patch, crossplatform/qt-patches/.)
+ std::optional<vImage_CGImageFormat> qt_mac_cgImageFormatForImage(const QImage &image)
+ {
+     const QPixelFormat format = image.pixelFormat();
+@@ -122,7 +128,9 @@
+         format.redSize(), format.greenSize(), format.blueSize()
+     });
+ 
+-    QCFType<CGColorSpaceRef> colorSpace = [&]{
++    // +1, handed to the caller (see above) -- not a QCFType, which would
++    // release it before the caller gets to use it.
++    CGColorSpaceRef colorSpace = [&]{
+         if (const auto colorSpace = image.colorSpace(); colorSpace.isValid()) {
+             QCFType<CFDataRef> iccData = colorSpace.iccProfile().toCFData();
+             return CGColorSpaceCreateWithICCData(iccData);
+@@ -739,6 +747,7 @@
+         qWarning() << "QMacCGContext:: Could not get bitmap info for" << image;
+         return;
+     }
++    QCFType<CGColorSpaceRef> colorSpace = cgImageFormat->colorSpace; // adopt the +1
+ 
+     context = CGBitmapContextCreate((void *)image->bits(), image->width(), image->height(),
+         cgImageFormat->bitsPerComponent, image->bytesPerLine(), cgImageFormat->colorSpace,
+--- a/src/gui/image/qimage_darwin.mm
++++ b/src/gui/image/qimage_darwin.mm
+@@ -42,6 +42,7 @@
+     auto cgImageFormat = qt_mac_cgImageFormatForImage(*this);
+     if (!cgImageFormat)
+         return nil;
++    QCFType<CGColorSpaceRef> colorSpace = cgImageFormat->colorSpace; // adopt the +1
+ 
+     // Create a data provider that owns a copy of the QImage and references the image data.
+     auto deleter = [](void *image, const void *, size_t)
+--- a/src/gui/text/coretext/qfontengine_coretext.mm
++++ b/src/gui/text/coretext/qfontengine_coretext.mm
+@@ -781,6 +781,7 @@
+     auto cgImageFormat = qt_mac_cgImageFormatForImage(im);
+     if (!cgImageFormat)
+         return im;
++    QCFType<CGColorSpaceRef> colorSpace = cgImageFormat->colorSpace; // adopt the +1
+ 
+     QCFType<CGContextRef> ctx = CGBitmapContextCreate(im.bits(), im.width(), im.height(),
+         cgImageFormat->bitsPerComponent, im.bytesPerLine(), cgImageFormat->colorSpace,
