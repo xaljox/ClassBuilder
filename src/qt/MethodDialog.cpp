@@ -103,6 +103,8 @@ MethodDialog::MethodDialog(Method* pMethod, QWidget* parent)
     _ui->checkPointerPointer->setChecked(
         _pMethod->GetPointerPointer());
     _ui->checkConstPointer->setChecked(_pMethod->GetConstPointer());
+    _ui->checkReferenceReference->setChecked(
+        _pMethod->GetReferenceReference());
     _ui->checkDllExport->setChecked(_pMethod->GetDllExport());
     _ui->checkDeclare->setChecked(_pMethod->GetDeclare());
     _ui->checkImplement->setChecked(_pMethod->GetImplement());
@@ -161,6 +163,8 @@ MethodDialog::MethodDialog(Method* pMethod, QWidget* parent)
             this, [this] { onStatic(); });
     connect(_ui->checkPointer, &QCheckBox::clicked,
             this, [this] { onPointer(); });
+    connect(_ui->checkReference, &QCheckBox::clicked,
+            this, [this] { onReference(); });
     connect(_ui->checkPure, &QCheckBox::clicked,
             this, [this] { onPure(); });
     connect(_ui->checkImplement, &QCheckBox::clicked,
@@ -179,6 +183,7 @@ MethodDialog::MethodDialog(Method* pMethod, QWidget* parent)
     onPure();
     onStatic();
     onPointer();
+    onReference();
     onImplement();
     onSelchangeType();
     _ui->checkImplement->setChecked(_pMethod->GetImplement());
@@ -283,6 +288,31 @@ void MethodDialog::onPointer()
         _ui->checkConstPointer->setEnabled(false);
         _ui->checkConstPointer->setChecked(false);
     }
+    onReference();   // void needs Pointer before it can be a reference
+}
+
+// No reference to void: with a void return type Reference needs Pointer
+// (void*& is fine). Reference/Reference (T&&) needs Reference, like
+// Pointer/Pointer needs Pointer. A box that becomes unusable is also cleared.
+void MethodDialog::onReference()
+{
+    const bool isVoid = _ui->comboType->currentText() == QLatin1String("void");
+    const bool referenceOk = !_pMethod->IsFixed() &&
+        !(isVoid && !_ui->checkPointer->isChecked());
+    _ui->checkReference->setEnabled(referenceOk);
+    if (!referenceOk)
+        _ui->checkReference->setChecked(false);
+
+    if (_ui->checkReference->isChecked())
+    {
+        _ui->checkReferenceReference->setEnabled(
+            _ui->checkReference->isEnabled());
+    }
+    else
+    {
+        _ui->checkReferenceReference->setEnabled(false);
+        _ui->checkReferenceReference->setChecked(false);
+    }
 }
 
 void MethodDialog::onSelchangeType()
@@ -314,6 +344,8 @@ void MethodDialog::onSelchangeType()
 
     if (_pMethod->IsGetMemberMethod())
         _ui->editTemplate->setEnabled(false);
+
+    onReference();   // void needs Pointer before it can be a reference
 }
 
 void MethodDialog::onImplement()
@@ -417,6 +449,7 @@ bool MethodDialog::applyFieldChanges()
     const bool constMethod  = _ui->checkConstMethod->isChecked();
     const bool pointer      = _ui->checkPointer->isChecked();
     const bool reference    = _ui->checkReference->isChecked();
+    const bool referenceRef = _ui->checkReferenceReference->isChecked();
     const bool isStatic     = _ui->checkStatic->isChecked();
     const bool pure         = _ui->checkPure->isChecked();
     const bool isVirtual    = _ui->checkVirtual->isChecked();
@@ -447,6 +480,7 @@ bool MethodDialog::applyFieldChanges()
         constPointer== (_pMethod->GetConstPointer()) &&
         pure == (_pMethod->GetPure()) &&
         reference == (_pMethod->GetReference()) &&
+        referenceRef == _pMethod->GetReferenceReference() &&
         isStatic == (_pMethod->GetStatic()) &&
         isVirtual == (_pMethod->GetVirtual()) &&
         pType == _pMethod->GetType() &&
@@ -500,6 +534,7 @@ bool MethodDialog::applyFieldChanges()
     _pMethod->SetConstPointer(constPointer);
     _pMethod->SetPure(pure);
     _pMethod->SetReference(reference);
+    _pMethod->SetReferenceReference(referenceRef);
     _pMethod->SetStatic(isStatic);
     _pMethod->SetVirtual(isVirtual);
     _pMethod->SetTemplate(toCb(tmpl));

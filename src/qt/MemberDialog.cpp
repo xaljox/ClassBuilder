@@ -21,6 +21,7 @@
 #include <QSpinBox>
 #include <QDialogButtonBox>
 #include <QMessageBox>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <vector>
@@ -92,6 +93,8 @@ MemberDialog::MemberDialog(Member* pMember, QWidget* parent)
     _ui->checkBitField->setChecked(_pMember->GetBitField());
     _ui->checkConst->setChecked(_pMember->GetConst());
     _ui->checkConstPointer->setChecked(_pMember->GetConstPointer());
+    _ui->checkReferenceReference->setChecked(
+        _pMember->GetReferenceReference());
     _ui->checkMutable->setChecked(_pMember->GetMutable());
 
     switch (_pMember->GetAccess())
@@ -132,6 +135,8 @@ MemberDialog::MemberDialog(Member* pMember, QWidget* parent)
     connect(_ui->checkStatic, &QCheckBox::clicked,
             this, [this] { onStatic(); });
     connect(_ui->checkReference, &QCheckBox::clicked,
+            this, [this] { onReference(); });
+    connect(_ui->checkReferenceReference, &QCheckBox::clicked,
             this, [this] { onUpdateName(); });
     connect(_ui->checkPointerPointer, &QCheckBox::clicked,
             this, [this] { onUpdateName(); });
@@ -155,6 +160,9 @@ MemberDialog::MemberDialog(Member* pMember, QWidget* parent)
     handleDelete();
     handleConstPointer();
     handlePointerPointer();
+    handleArrayReference();
+    handleArraySize();
+    handleReferenceReference();
     handleSet();
     handleGet();
     handleConst();
@@ -202,6 +210,9 @@ int MemberDialog::setAccess() const
 void MemberDialog::onSelchangeType()
 {
     handleTemplate();
+    handleArrayReference();   // void: a reference needs Pointer
+    handleReferenceReference();
+    handleMutable();
     onUpdateName();
 }
 
@@ -210,6 +221,7 @@ void MemberDialog::onUpdateName()
     const bool pointer        = _ui->checkPointer->isChecked();
     const bool pointerPointer = _ui->checkPointerPointer->isChecked();
     const bool reference      = _ui->checkReference->isChecked();
+    const bool referenceRef   = _ui->checkReferenceReference->isChecked();
 
     const QString type = _ui->comboType->currentText();
     QString baseType = type;
@@ -238,19 +250,21 @@ void MemberDialog::onUpdateName()
         (name.isEmpty() ||
          (name.right(baseOldType.length())
               .compare(baseOldType, Qt::CaseInsensitive) == 0 &&
-          (lenDiff = qAbs(name.length() - baseOldType.length())) <= 3)))
+          (lenDiff = qAbs(name.length() - baseOldType.length())) <= 4)))
     {
+        // Auto-generated when the part before the type name is one of the
+        // prefixes below: p / pp, then r / rr.
+        static const QRegularExpression autoPrefix(
+            QStringLiteral("^p{0,2}r{0,2}$"));
         if ((lenDiff == 0 && name.isEmpty()) ||
-            (lenDiff == 1 && (name[0] == 'p' || name[0] == 'r')) ||
-            (lenDiff == 2 && name[0] == 'p' &&
-                 (name[1] == 'p' || name[1] == 'r')) ||
-            (lenDiff == 3 && name[0] == 'p' && name[1] == 'p' &&
-                 name[2] == 'r'))
+            (lenDiff >= 1 && name.length() >= lenDiff &&
+                 autoPrefix.match(name.left(lenDiff)).hasMatch()))
         {
             name.clear();
             if (pointer)        name += "p";
             if (pointerPointer) name += "p";
             if (reference)      name += "r";
+            if (referenceRef)   name += "r";
 
             QString tmp = baseType.left(1).toUpper() + baseType.mid(1);
             name += tmp;
@@ -264,6 +278,9 @@ void MemberDialog::onUpdateName()
 
 void MemberDialog::onArray()
 {
+    handleArrayReference();
+    handleReferenceReference();
+    handleMutable();
     handleSet();
     handleGet();
     handleArraySize();
@@ -276,8 +293,26 @@ void MemberDialog::onPointer()
     handleDelete();
     handleConstPointer();
     handlePointerPointer();
+    handleArrayReference();   // void: a reference needs Pointer
+    handleReferenceReference();
+    handleMutable();
     handleSet();
     onUpdateName();
+}
+
+// Reference excludes Array and Mutable (C++ has no array of references and
+// no mutable reference); Reference/Reference (T&&) needs Reference, like
+// Pointer/Pointer needs Pointer.
+void MemberDialog::onReference()
+{
+    handleArrayReference();
+    handleReferenceReference();
+    handleMutable();
+    handleSet();
+    handleGet();
+    handleArraySize();
+    handleInitialization();
+    onUpdateName();   // also handleBitField
 }
 
 void MemberDialog::onStatic()
@@ -379,6 +414,40 @@ void MemberDialog::handlePointerPointer()
     }
 }
 
+// The type shapes C++ refuses: no array of references, so Array and
+// Reference exclude each other; no reference to void, so Reference needs
+// Pointer when the type is void (void*& is fine). A box that becomes unusable
+// is also cleared.
+void MemberDialog::handleArrayReference()
+{
+    const bool isVoid = _ui->comboType->currentText() == QLatin1String("void");
+
+    const bool referenceOk = !_ui->checkArray->isChecked() &&
+        !(isVoid && !_ui->checkPointer->isChecked());
+    _ui->checkReference->setEnabled(referenceOk);
+    if (!referenceOk)
+        _ui->checkReference->setChecked(false);
+
+    const bool arrayOk = !_ui->checkReference->isChecked();
+    _ui->checkArray->setEnabled(arrayOk);
+    if (!arrayOk)
+        _ui->checkArray->setChecked(false);
+}
+
+void MemberDialog::handleReferenceReference()
+{
+    if (_ui->checkReference->isChecked())
+    {
+        _ui->checkReferenceReference->setEnabled(
+            _ui->checkReference->isEnabled());
+    }
+    else
+    {
+        _ui->checkReferenceReference->setChecked(false);
+        _ui->checkReferenceReference->setEnabled(false);
+    }
+}
+
 void MemberDialog::handleBitField()
 {
     Type* pType = nullptr;
@@ -451,9 +520,12 @@ void MemberDialog::handleConstexpr()
         _ui->checkConstexpr->setChecked(false);
 }
 
+// Not with Const or Static, and not with a reference ('mutable' cannot be
+// applied to references).
 void MemberDialog::handleMutable()
 {
-    if (_ui->checkConst->isChecked() || _ui->checkStatic->isChecked())
+    if (_ui->checkConst->isChecked() || _ui->checkStatic->isChecked() ||
+        _ui->checkReference->isChecked())
     {
         _ui->checkMutable->setEnabled(false);
         _ui->checkMutable->setChecked(false);
@@ -627,6 +699,7 @@ bool MemberDialog::applyFieldChanges()
     const bool array        = _ui->checkArray->isChecked();
     const bool pointer      = _ui->checkPointer->isChecked();
     const bool reference    = _ui->checkReference->isChecked();
+    const bool referenceRef = _ui->checkReferenceReference->isChecked();
     const bool isStatic     = _ui->checkStatic->isChecked();
     const bool serialize    = _ui->checkSerialize->isChecked();
     const bool pointerPtr   = _ui->checkPointerPointer->isChecked();
@@ -692,6 +765,7 @@ bool MemberDialog::applyFieldChanges()
         _pMember->GetConstPointer() != constPointer ||
         _pMember->GetDelete() != del ||
         _pMember->GetReference() != reference ||
+        _pMember->GetReferenceReference() != referenceRef ||
         _pMember->GetArray() != array ||
         toQ(_pMember->GetArraySizeStr()) != arraySize ||
         _pMember->GetBitField() != bitField ||
@@ -708,6 +782,7 @@ bool MemberDialog::applyFieldChanges()
         _pMember->SetConstPointer(constPointer);
         _pMember->SetDelete(del);
         _pMember->SetReference(reference);
+        _pMember->SetReferenceReference(referenceRef);
         _pMember->SetArray(array);
         _pMember->SetArraySizeStr(toCb(arraySize));
         _pMember->SetBitField(bitField);

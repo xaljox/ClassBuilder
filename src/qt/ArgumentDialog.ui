@@ -78,16 +78,9 @@
        </widget>
       </item>
       <item row="0" column="2">
-       <widget class="QCheckBox" name="checkArray">
+       <widget class="QCheckBox" name="checkReferenceReference">
         <property name="text">
-         <string>Arra&amp;y</string>
-        </property>
-       </widget>
-      </item>
-      <item row="0" column="3">
-       <widget class="QLineEdit" name="editArraySize">
-        <property name="placeholderText">
-         <string>size</string>
+         <string>Reference/Reference</string>
         </property>
        </widget>
       </item>
@@ -99,16 +92,30 @@
        </widget>
       </item>
       <item row="1" column="2">
+       <widget class="QCheckBox" name="checkPointerPointer">
+        <property name="text">
+         <string>Point&amp;er/Pointer</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
        <widget class="QCheckBox" name="checkConstPointer">
         <property name="text">
          <string>Const Pointer</string>
         </property>
        </widget>
       </item>
-      <item row="2" column="1">
-       <widget class="QCheckBox" name="checkPointerPointer">
+      <item row="2" column="2">
+       <widget class="QCheckBox" name="checkArray">
         <property name="text">
-         <string>Point&amp;er/Pointer</string>
+         <string>Arra&amp;y</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="3">
+       <widget class="QLineEdit" name="editArraySize">
+        <property name="placeholderText">
+         <string>size</string>
         </property>
        </widget>
       </item>

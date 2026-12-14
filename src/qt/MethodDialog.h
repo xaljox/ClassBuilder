@@ -29,6 +29,7 @@ private:
     void onPure();
     void onStatic();
     void onPointer();
+    void onReference();
     void onSelchangeType();
     void onImplement();
     void onDelete();

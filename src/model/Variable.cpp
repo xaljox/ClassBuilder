@@ -7,6 +7,11 @@
 * Purpose:       Method implementations of class 'Variable'
 *
 * Modifications: @INSERT_MODIFICATIONS(* )
+* December 14, 2026 21:35 
+*     Updated interface of method 'SetReferenceReference'
+*     Updated code of method 'GetReferenceReference'
+*     Updated code of method 'Variable'
+*     Updated member '_referenceReference'
 *
 * Copyright 2026, Jimmy Venema
 * Licensed under the MIT License (see the LICENSE file).
@@ -36,6 +41,7 @@ Variable::Variable(Type* pType) //@INIT_770
     , _pointer(0)
     , _pointerPointer(0)
     , _reference(0)
+    , _referenceReference(0)
     , _arraySize(0)
     , _constPointer(0)
     , _arraySizeStr("")
@@ -56,6 +62,7 @@ Variable::Variable(Variable& rVariable) //@INIT_772
     , _pointer(rVariable._pointer)
     , _pointerPointer(rVariable._pointerPointer)
     , _reference(rVariable._reference)
+    , _referenceReference(rVariable._referenceReference)
     , _arraySize(rVariable._arraySize)
     , _constPointer(rVariable._constPointer)
     , _arraySizeStr(rVariable._arraySizeStr)
@@ -82,6 +89,7 @@ Variable::Variable(Variable* pOld) //@INIT_1568
     _pointer = pOld->_pointer;
     _pointerPointer = pOld->_pointerPointer;
     _reference = pOld->_reference;
+    _referenceReference = pOld->_referenceReference;
     _arraySize = pOld->_arraySize;
     _constPointer = pOld->_constPointer;
     _arraySizeStr = pOld->_arraySizeStr;
@@ -102,6 +110,7 @@ Variable::Variable(Type* pType, Variable* pVariable) //@INIT_7550
     , _const(pVariable->_const)
     , _pointer(pVariable->_pointer)
     , _reference(pVariable->_reference)
+    , _referenceReference(pVariable->_referenceReference)
     , _arraySize(pVariable->_arraySize)
     , _pointerPointer(pVariable->_pointerPointer)
     , _constPointer(pVariable->_constPointer)
@@ -122,6 +131,7 @@ Constructor needed for serialization, not meant to use for other purposes!
 Variable::Variable() //@INIT_139
     : Gti()
     , _pointerPointer(0)
+    , _referenceReference(0)
     , _constPointer(0)
     , _arraySizeStr("")
 {//@CODE_139
@@ -152,6 +162,7 @@ Variable& Variable::CopyValuesFrom(Variable& rVariable)
     _pointerPointer = rVariable._pointerPointer;
     _constPointer = rVariable._constPointer;
     _reference = rVariable._reference;
+    _referenceReference = rVariable._referenceReference;
     _arraySizeStr = rVariable._arraySizeStr;
     _template = rVariable._template;
     
@@ -194,6 +205,8 @@ const CbString Variable::GetTypeName()
         typeName += "*";
     if (_reference)
         typeName += "&";
+    if (_referenceReference)
+        typeName += "&";
 
     if (!typeName.IsEmpty() && typeName != "..." && 
 		typeName.GetAt(typeName.GetLength()-1) != ' ')
@@ -222,6 +235,7 @@ int Variable::IsSimilar(Variable* pVariable)
     if (this != pVariable && // similar, not exactly the same object
         _const == pVariable->_const &&
         _reference == pVariable->_reference &&
+        _referenceReference == pVariable->_referenceReference &&
         _pointer == pVariable->_pointer &&
         _pointerPointer == pVariable->_pointerPointer &&
         _constPointer == pVariable->_constPointer &&
@@ -521,6 +535,7 @@ void Variable::Serialize(CbArchive& archive)
         archive << _template;
         archive << _constPointer;
         archive << _arraySizeStr;
+        archive << _referenceReference;
     }
     else
     {
@@ -537,6 +552,10 @@ void Variable::Serialize(CbArchive& archive)
             archive >> _template;
             archive >> _constPointer;
             archive >> _arraySizeStr;
+        }
+        if (5 <= _objectVersion)
+        {
+            archive >> _referenceReference;
         }
     }
 }

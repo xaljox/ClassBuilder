@@ -1,7 +1,8 @@
 // qt/ArgumentDialog.cpp -- the Qt Argument attributes dialog.
 //
 // Ported from the MFC CArgumentDialog. Edits a method argument: type, name,
-// const / reference / pointer / pointer-pointer / const-pointer / array,
+// const / reference / reference-reference (T&&) / pointer / pointer-pointer /
+// const-pointer / array,
 // default value, note, template reference. Non-live -- the widgets are read
 // on OK (applyFieldChanges, the MFC ::Update, which also propagates the
 // change to the matching argument of every virtual override). Drives the
@@ -22,6 +23,7 @@
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QMessageBox>
+#include <QRegularExpression>
 #include <QVector>
 
 #include <algorithm>
@@ -59,6 +61,8 @@ ArgumentDialog::ArgumentDialog(Argument* pArgument, QWidget* parent)
     _ui->checkPointerPointer->setChecked(_pArgument->GetPointerPointer());
     _ui->checkConstPointer->setChecked(_pArgument->GetConstPointer());
     _ui->checkReference->setChecked(_pArgument->GetReference());
+    _ui->checkReferenceReference->setChecked(
+        _pArgument->GetReferenceReference());
 
     // Type picker -- every named model type, alphabetical (the model
     // iterates in creation order). compactCombo tightens row height;
@@ -100,6 +104,8 @@ ArgumentDialog::ArgumentDialog(Argument* pArgument, QWidget* parent)
     connect(_ui->checkPointerPointer, &QCheckBox::clicked,
             this, [this] { onUpdateName(); });
     connect(_ui->checkReference, &QCheckBox::clicked,
+            this, [this] { onReferenceToggled(); });
+    connect(_ui->checkReferenceReference, &QCheckBox::clicked,
             this, [this] { onUpdateName(); });
     connect(_ui->buttonBox, &QDialogButtonBox::accepted,
             this, &ArgumentDialog::accept);
@@ -119,6 +125,7 @@ ArgumentDialog::~ArgumentDialog()
 void ArgumentDialog::onArrayToggled()
 {
     _ui->editArraySize->setEnabled(_ui->checkArray->isChecked());
+    applyShapeRules();
 }
 
 // Pointer-pointer / const-pointer are usable only when Pointer is both
@@ -138,7 +145,50 @@ void ArgumentDialog::onPointerToggled()
         _ui->checkConstPointer->setEnabled(false);
         _ui->checkConstPointer->setChecked(false);
     }
+    applyShapeRules();   // void needs Pointer before it can be a reference
     onUpdateName();
+}
+
+void ArgumentDialog::onReferenceToggled()
+{
+    applyShapeRules();
+    onUpdateName();
+}
+
+// The type shapes C++ refuses, on top of what the method kind allows
+// (_arrayAllowed / _referenceAllowed): no array of references, so Array and
+// Reference exclude each other; no reference to void, so Reference needs
+// Pointer when the type is void (void*& is fine). Reference/Reference (T&&)
+// is usable only when Reference is ticked and enabled -- like
+// Pointer/Pointer. A box that becomes unusable is also cleared.
+void ArgumentDialog::applyShapeRules()
+{
+    if (_inShapeRules)
+        return;   // setChecked(false) on Array re-enters via toggled
+    _inShapeRules = true;
+
+    const bool isVoid = _ui->comboType->currentText() == QLatin1String("void");
+
+    const bool referenceOk = _referenceAllowed &&
+        !_ui->checkArray->isChecked() &&
+        !(isVoid && !_ui->checkPointer->isChecked());
+    _ui->checkReference->setEnabled(referenceOk);
+    if (!referenceOk)
+        _ui->checkReference->setChecked(false);
+
+    const bool arrayOk = _arrayAllowed && !_ui->checkReference->isChecked();
+    _ui->checkArray->setEnabled(arrayOk);
+    if (!arrayOk)
+        _ui->checkArray->setChecked(false);
+    _ui->editArraySize->setEnabled(_ui->checkArray->isChecked());
+
+    const bool refRefOk = _ui->checkReference->isChecked() &&
+                          _ui->checkReference->isEnabled();
+    _ui->checkReferenceReference->setEnabled(refRefOk);
+    if (!refRefOk)
+        _ui->checkReferenceReference->setChecked(false);
+
+    _inShapeRules = false;
 }
 
 // Auto-name a pointer/reference argument from its type, when the current name
@@ -148,6 +198,7 @@ void ArgumentDialog::onUpdateName()
     const bool pointer        = _ui->checkPointer->isChecked();
     const bool pointerPointer = _ui->checkPointerPointer->isChecked();
     const bool reference      = _ui->checkReference->isChecked();
+    const bool referenceRef   = _ui->checkReferenceReference->isChecked();
 
     const QString type = _ui->comboType->currentText();
 
@@ -176,25 +227,26 @@ void ArgumentDialog::onUpdateName()
             const bool tail = name.right(baseOldType.length())
                                   .compare(baseOldType, Qt::CaseInsensitive) == 0;
             lenDiff = qAbs(name.length() - baseOldType.length());
-            proceed = tail && lenDiff <= 3;
+            proceed = tail && lenDiff <= 4;
         }
 
         if (proceed)
         {
+            // Auto-generated when the part before the type name is one of
+            // the prefixes below: p / pp, then r / rr (pRFoo is no prefix).
+            static const QRegularExpression autoPrefix(
+                QStringLiteral("^p{0,2}r{0,2}$"));
             const bool ok =
                 (lenDiff == 0 && name.isEmpty()) ||
-                (lenDiff == 1 && name.length() >= 1 &&
-                    (name[0] == 'p' || name[0] == 'r')) ||
-                (lenDiff == 2 && name.length() >= 2 &&
-                    name[0] == 'p' && (name[1] == 'p' || name[1] == 'r')) ||
-                (lenDiff == 3 && name.length() >= 3 &&
-                    name[0] == 'p' && name[1] == 'p' && name[2] == 'r');
+                (lenDiff >= 1 && name.length() >= lenDiff &&
+                    autoPrefix.match(name.left(lenDiff)).hasMatch());
             if (ok)
             {
                 QString newName;
                 if (pointer)        newName += "p";
                 if (pointerPointer) newName += "p";
                 if (reference)      newName += "r";
+                if (referenceRef)   newName += "r";
                 newName += baseType.left(1).toUpper() + baseType.mid(1);
                 _ui->editName->setText(newName);
             }
@@ -252,8 +304,13 @@ void ArgumentDialog::onTypeChanged()
         _ui->checkPointerPointer->setEnabled(false);
         _ui->checkReference->setChecked(false);
         _ui->checkReference->setEnabled(false);
+        _ui->checkReferenceReference->setChecked(false);
+        _ui->checkReferenceReference->setEnabled(false);
         _ui->checkConst->setChecked(false);
         _ui->checkConst->setEnabled(false);
+        _arrayAllowed = false;
+        _referenceAllowed = false;
+        applyShapeRules();
     }
     else
     {
@@ -289,7 +346,9 @@ void ArgumentDialog::onTypeChanged()
             _ui->checkReference->setEnabled(true);
             _ui->comboType->setEnabled(true);
         }
-        onPointerToggled();
+        _arrayAllowed     = _ui->checkArray->isEnabled();
+        _referenceAllowed = _ui->checkReference->isEnabled();
+        onPointerToggled();   // also applies the shape rules
     }
 
     onUpdateName();
@@ -343,6 +402,7 @@ bool ArgumentDialog::applyFieldChanges()
     const bool pointerPtr  = _ui->checkPointerPointer->isChecked();
     const bool constPtr    = _ui->checkConstPointer->isChecked();
     const bool reference   = _ui->checkReference->isChecked();
+    const bool referenceRef = _ui->checkReferenceReference->isChecked();
 
     Type* pType = _pArgument->GetDataModelDoc()->FindType(toCb(type));
 
@@ -386,6 +446,7 @@ bool ArgumentDialog::applyFieldChanges()
         _pArgument->GetPointerPointer() != pointerPtr ||
         _pArgument->GetConstPointer() != constPtr ||
         _pArgument->GetReference() != reference ||
+        _pArgument->GetReferenceReference() != referenceRef ||
         toQ(_pArgument->GetTemplate()) != tmpl)
     {
         if (!update)
@@ -403,6 +464,7 @@ bool ArgumentDialog::applyFieldChanges()
         _pArgument->SetPointerPointer(pointerPtr);
         _pArgument->SetConstPointer(constPtr);
         _pArgument->SetReference(reference);
+        _pArgument->SetReferenceReference(referenceRef);
         _pArgument->SetTemplate(toCb(tmpl));
     }
 

@@ -31,6 +31,8 @@ private:
     void handleDelete();
     void handleConstPointer();
     void handlePointerPointer();
+    void handleArrayReference();
+    void handleReferenceReference();
     void handleSet();
     void handleGet();
     void handleConst();
@@ -43,6 +45,7 @@ private:
     void onUpdateName();
     void onArray();
     void onPointer();
+    void onReference();
     void onStatic();
     void onBitField();
     void onConst();

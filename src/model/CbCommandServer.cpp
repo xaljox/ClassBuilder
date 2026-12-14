@@ -116,8 +116,9 @@ namespace
         std::string bareName;
         int isConst;
         int isReference;
+        int isReferenceReference;     // with isReference: T&&
         int isPointer;
-        int isPointerPointer;
+        int isPointerPointer;         // with isPointer: T**
         int isArray;
         unsigned int arraySize;       // 0 if open ([])
         std::string arraySizeStr;     // non-numeric size expression, if any
@@ -133,7 +134,7 @@ namespace
 
     ParsedType ParseTypeString(const std::string& in)
     {
-        ParsedType pt = {in, 0, 0, 0, 0, 0, 0, std::string()};
+        ParsedType pt = {in, 0, 0, 0, 0, 0, 0, 0, std::string()};
         Trim(pt.bareName);
 
         // Leading "const "
@@ -169,19 +170,36 @@ namespace
             }
         }
 
-        // Trailing modifier — order matters, check ** before *
-        if (pt.bareName.size() >= 2 &&
-            pt.bareName.compare(pt.bareName.size() - 2, 2, "**") == 0)
+        // Trailing modifiers, outermost first: a reference (& / &&), then a
+        // pointer (* / **) -- so T*&, T*&&, T**& and T**&& work, the way
+        // Variable::GetTypeName writes them. Like the dialogs, T** is
+        // Pointer + Pointer/Pointer and T&& is Reference +
+        // Reference/Reference (GetTypeName adds one '*' / '&' for each).
+        auto endsWith = [&pt](const char* tail)
         {
-            pt.isPointerPointer = 1;
+            const size_t n = std::string(tail).size();
+            return pt.bareName.size() >= n &&
+                   pt.bareName.compare(pt.bareName.size() - n, n, tail) == 0;
+        };
+        if (endsWith("&&"))
+        {
+            pt.isReference = 1;
+            pt.isReferenceReference = 1;
             pt.bareName.erase(pt.bareName.size() - 2);
         }
-        else if (!pt.bareName.empty() && pt.bareName.back() == '&')
+        else if (endsWith("&"))
         {
             pt.isReference = 1;
             pt.bareName.pop_back();
         }
-        else if (!pt.bareName.empty() && pt.bareName.back() == '*')
+        Trim(pt.bareName);
+        if (endsWith("**"))
+        {
+            pt.isPointer = 1;
+            pt.isPointerPointer = 1;
+            pt.bareName.erase(pt.bareName.size() - 2);
+        }
+        else if (endsWith("*"))
         {
             pt.isPointer = 1;
             pt.bareName.pop_back();
@@ -199,11 +217,55 @@ namespace
     {
         pTarget->SetConst(pt.isConst);
         pTarget->SetReference(pt.isReference);
+        pTarget->SetReferenceReference(pt.isReferenceReference);
         pTarget->SetPointer(pt.isPointer);
         pTarget->SetPointerPointer(pt.isPointerPointer);
         pTarget->SetArray(pt.isArray);
         pTarget->SetArraySize(pt.arraySize);
         pTarget->SetArraySizeStr(CbString(pt.arraySizeStr.c_str()));
+    }
+
+    // The type shapes C++ refuses, which the dialogs grey out too: an array of
+    // references (Array with & / &&) and a reference to void (void& / void&&;
+    // void*& is fine). A `mutable` reference is checked where the member is
+    // known (set_member_type).
+    bool CheckTypeShape(const ParsedType& pt, std::string& error)
+    {
+        if (pt.isReference && pt.isArray)
+        {
+            error = "an array of references is not allowed (an array type "
+                    "cannot have & or &&)";
+            return false;
+        }
+        if (pt.isReference && !pt.isPointer && pt.bareName == "void")
+        {
+            error = "a reference to void is not allowed (void& / void&&; "
+                    "void*& is fine)";
+            return false;
+        }
+        return true;
+    }
+
+    // CheckTypeShape for every entry of an `args` array, before anything is
+    // created (add_method / add_constructor would otherwise leave a half-made
+    // method behind).
+    bool CheckArgShapes(const json& params, std::string& error)
+    {
+        if (!params.contains("args") || !params["args"].is_array())
+            return true;
+        for (const json& a : params["args"])
+        {
+            const std::string aType = a.value("type", std::string());
+            if (aType.empty())
+                continue;
+            if (!CheckTypeShape(ParseTypeString(aType), error))
+            {
+                error = "argument '" + a.value("name", std::string()) + "': " +
+                        error;
+                return false;
+            }
+        }
+        return true;
     }
 
     const char* AccessName(AccessType a)
@@ -4558,6 +4620,7 @@ static void RegisterBuiltinCommands()
             ParsedType pt = ParseTypeString(typeStr);
             Type* pType = dmd.FindType(CbString(pt.bareName.c_str()));
             if (!pType) { error = "type not found: " + pt.bareName; return; }
+            if (!CheckTypeShape(pt, error)) return;
 
             // Access — defaults to private (typical for members).
             AccessType acc = PRIVATE;
@@ -4707,6 +4770,9 @@ static void RegisterBuiltinCommands()
             ParsedType pt = ParseTypeString(value);
             Type* pType = dmd.FindType(CbString(pt.bareName.c_str()));
             if (!pType) { error = "type not found: " + pt.bareName; return; }
+            if (!CheckTypeShape(pt, error)) return;
+            if (pt.isReference && pMember->GetMutable())
+            { error = "a mutable member cannot be a reference"; return; }
 
             dmd.MarkLastUndo();
             pType->MoveVariableLast(pMember);
@@ -5242,6 +5308,9 @@ static void RegisterBuiltinCommands()
             ParsedType ptRet = ParseTypeString(returnType);
             Type* pRet = dmd.FindType(CbString(ptRet.bareName.c_str()));
             if (!pRet) { error = "return type not found: " + ptRet.bareName; return; }
+            if (!CheckTypeShape(ptRet, error))
+            { error = "return type: " + error; return; }
+            if (!CheckArgShapes(params, error)) return;
 
             // Same rule as the Method dialog: static excludes const/virtual/pure.
             if (params.value("static", false))
@@ -5444,6 +5513,7 @@ static void RegisterBuiltinCommands()
             ParsedType pta = ParseTypeString(argType);
             Type* pArgType = dmd.FindType(CbString(pta.bareName.c_str()));
             if (!pArgType) { error = "argument type not found: " + pta.bareName; return; }
+            if (!CheckTypeShape(pta, error)) return;
 
             Argument* pArg = new Argument(pMethod, pArgType);
             ApplyTypeModifiers(pArg, pta);
@@ -5676,6 +5746,7 @@ static void RegisterBuiltinCommands()
             ParsedType pt = ParseTypeString(value);
             Type* pType = dmd.FindType(CbString(pt.bareName.c_str()));
             if (!pType) { error = "type not found: " + pt.bareName; return; }
+            if (!CheckTypeShape(pt, error)) return;
             dmd.MarkLastUndo();
             pType->MoveVariableLast(pMethod);
             ApplyTypeModifiers(pMethod, pt);
@@ -5703,6 +5774,8 @@ static void RegisterBuiltinCommands()
             DataModelDoc& dmd = pDoc->GetDataModelDoc();
             BaseClass* pBC = dmd.FindBaseClass(CbString(className.c_str()));
             if (!pBC) { error = "class not found: " + className; return; }
+
+            if (!CheckArgShapes(params, error)) return;
 
             dmd.MarkLastUndo();
 
@@ -5939,6 +6012,7 @@ static void RegisterBuiltinCommands()
             ParsedType pt = ParseTypeString(value);
             Type* pType = dmd.FindType(CbString(pt.bareName.c_str()));
             if (!pType) { error = "type not found: " + pt.bareName; return; }
+            if (!CheckTypeShape(pt, error)) return;
             pType->MoveVariableLast(pArg);
             ApplyTypeModifiers(pArg, pt);
         });

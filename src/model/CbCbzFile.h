@@ -26,8 +26,8 @@ class DataModelDoc;
 
 // The .cbz format level this build writes. A field of ClassBuilder's own model
 // with InitialVersion N needs N <= this to be read. 4 = constexpr on
-// Method / Member.
-const int kCbzFormatVersion = 4;
+// Method / Member. 5 = Variable::_referenceReference (T&&).
+const int kCbzFormatVersion = 5;
 
 // Thrown (as an int, like CB_ARCHIVE_BAD_STREAM) when a file carries a format
 // newer than kCbzFormatVersion: written by a newer ClassBuilder.

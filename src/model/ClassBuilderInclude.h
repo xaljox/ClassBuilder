@@ -2,9 +2,9 @@
 #define _CLASSBUILDERINCLUDE_H
 
 // Date, Time & Version defines
-#define DATAMODEL_DATE    20261029
-#define DATAMODEL_TIME    121126
-#define DATAMODEL_VERSION 3
+#define DATAMODEL_DATE    20261214
+#define DATAMODEL_TIME    213552
+#define DATAMODEL_VERSION 7
 
 // Context define declarations
 
@@ -419,6 +419,7 @@ class CbViewLock;
 #include "Gti.h"
 #include "Member.h"
 #include "Method.h"
+#include "Variable.h"
 #include "ClassDiagram.h"
 #include "ClassShape.h"
 #include "RelationShape.h"

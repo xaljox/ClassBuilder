@@ -7,6 +7,9 @@
 * Purpose:       Declaration of class 'Variable'
 *
 * Modifications: @INSERT_MODIFICATIONS(* )
+* December 14, 2026 21:35 
+*     Updated interface of method 'SetReferenceReference'
+*     Updated member '_referenceReference'
 *
 * Copyright 2026, Jimmy Venema
 * Licensed under the MIT License (see the LICENSE file).
@@ -42,6 +45,7 @@ private:
     CbString _template;
     bool _constPointer;
     CbString _arraySizeStr;
+    bool _referenceReference;
 
 protected:
 
@@ -94,6 +98,8 @@ public:
     void SetPointerPointer(bool pointerPointer);
     bool GetReference();
     void SetReference(bool reference);
+    bool GetReferenceReference() const;
+    void SetReferenceReference(bool referenceReference);
     CbString GetTemplate();
     void SetTemplate(const CbString& rTemplate);
     virtual void CleanupReferences();
@@ -109,6 +115,26 @@ public:
 #ifdef CB_INLINES
 #ifndef _VARIABLE_H_INLINES
 #define _VARIABLE_H_INLINES
+
+/*@NOTE_41517
+Returns the value of member '_referenceReference'.
+*/
+inline bool Variable::GetReferenceReference() const
+{//@CODE_41517
+    return _referenceReference;
+}//@CODE_41517
+
+
+
+/*@NOTE_41518
+Set the value of member '_referenceReference' to 'referenceReference'.
+*/
+inline void Variable::SetReferenceReference(bool referenceReference)
+{//@CODE_41518
+    _referenceReference = referenceReference;
+}//@CODE_41518
+
+
 
 //@START_USER3
 //@END_USER3

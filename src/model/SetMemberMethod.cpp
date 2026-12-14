@@ -71,6 +71,10 @@ SetMemberMethod::SetMemberMethod(Member* pMember) //@INIT_907
     {
         name = name.Mid(1);
     }
+    if (pMember->GetReferenceReference() && name[0] == 'r')
+    {
+        name = name.Mid(1);
+    }
     if (islower(name[0]))
     {
         name = pMember->GetName();

@@ -70,13 +70,6 @@
         </property>
        </widget>
       </item>
-      <item row="1" column="0">
-       <widget class="QCheckBox" name="checkMutable">
-        <property name="text">
-         <string>M&amp;utable</string>
-        </property>
-       </widget>
-      </item>
       <item row="0" column="1">
        <widget class="QCheckBox" name="checkReference">
         <property name="text">
@@ -84,24 +77,10 @@
         </property>
        </widget>
       </item>
-      <item row="1" column="1">
-       <widget class="QCheckBox" name="checkPointer">
+      <item row="0" column="2">
+       <widget class="QCheckBox" name="checkReferenceReference">
         <property name="text">
-         <string>&amp;Pointer</string>
-        </property>
-       </widget>
-      </item>
-      <item row="2" column="1">
-       <widget class="QCheckBox" name="checkPointerPointer">
-        <property name="text">
-         <string>Point&amp;er/Pointer</string>
-        </property>
-       </widget>
-      </item>
-      <item row="1" column="2">
-       <widget class="QCheckBox" name="checkConstPointer">
-        <property name="text">
-         <string>Const Pointer</string>
+         <string>Reference/Reference</string>
         </property>
        </widget>
       </item>
@@ -115,6 +94,27 @@
       <item row="0" column="4">
        <widget class="QLineEdit" name="editArraySize"/>
       </item>
+      <item row="1" column="0">
+       <widget class="QCheckBox" name="checkMutable">
+        <property name="text">
+         <string>M&amp;utable</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QCheckBox" name="checkPointer">
+        <property name="text">
+         <string>&amp;Pointer</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="2">
+       <widget class="QCheckBox" name="checkPointerPointer">
+        <property name="text">
+         <string>Point&amp;er/Pointer</string>
+        </property>
+       </widget>
+      </item>
       <item row="1" column="3">
        <widget class="QCheckBox" name="checkBitField">
         <property name="text">
@@ -126,6 +126,13 @@
        <widget class="QSpinBox" name="spinBitFieldSize">
         <property name="maximum">
          <number>32</number>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QCheckBox" name="checkConstPointer">
+        <property name="text">
+         <string>Const Pointer</string>
         </property>
        </widget>
       </item>

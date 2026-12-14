@@ -991,6 +991,10 @@ void Member::SetName(const CbString& rName)
             {
                 oldString = oldString.Mid(1);
             }
+            if (GetReferenceReference() && oldString[0] == 'r')
+            {
+                oldString = oldString.Mid(1);
+            }
 			if (islower(oldString[0]))
 			{
 				oldString = GetName();
@@ -1008,6 +1012,10 @@ void Member::SetName(const CbString& rName)
                 newString = newString.Mid(1);
             } 
             if (GetReference() && newString[0] == 'r')
+            {
+                newString = newString.Mid(1);
+            }
+            if (GetReferenceReference() && newString[0] == 'r')
             {
                 newString = newString.Mid(1);
             }

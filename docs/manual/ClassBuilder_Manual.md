@@ -599,7 +599,7 @@ Right-click any node (an unselected node is selected first). The full menu, top 
 5. **Edit Context / Assign Context** — define contexts on the model node, assign them on classes/methods (chapter 9, *Context*).
 6. **Copy / Paste** (`Ctrl+C` / `Ctrl+V`) — subtree copy, also **across models**: copy a class in one model, paste into another.
 7. **Sort on Name / Sort on Phase** — sort the children that carry a free order (classes, groups, diagrams); members and methods keep their fixed built-in order (see *Ordering of members, methods, and groups*).
-8. **Add ▸** — everything addable here: Class Diagram, Sequence Diagram, Group, Class, External Class, Inheritance, Relation, Member, Method, Constructor, Argument, Meta Group, Actor, Virtual Methods, IsClass Methods, Type — plus *Deleted Copy Ctor + operator=* on a class (adds both as `= delete` in one click).
+8. **Add ▸** — everything addable here: Class Diagram, Sequence Diagram, Group, Class, External Class, Inheritance, Relation, Member, Method, Constructor, Argument, Meta Group, Actor, Virtual Methods, IsClass Methods, Type — plus *Deleted Copy + Move Ctor / operator=* on a class: adds the copy constructor, copy `operator=`, move constructor (`ClassName&&`) and move `operator=` as `= delete` in one click, but only those the class does not have yet (an existing one, deleted or implemented, is left alone); greyed out once all four are there.
 9. **Print ▸** — on a **class**, *Header (.h)* or *Implementation (.cpp)*; on the **model** node, the *Master Include*. Prints the freshly generated file — syntax-coloured and line-numbered — through the browser (see *Printing*).
 10. **Phase ▸** — Analysis / Design / Implementation / Test / Complete.
 11. **Base Classes / Derived Classes** — read-only inheritance-hierarchy browsers.
@@ -881,7 +881,7 @@ Each dialog is described field by field. A **bold** label is a field you fill in
 - **Type** — searchable combo of every type in the model.
 - **name** — the bare name (the class's member prefix is added for you).
 - **template reference** — the `<...>` arguments when the type is a template.
-- ***Type shape*** — const, mutable, reference, pointer, pointer/pointer, const pointer, array `[size]`, bit field `[bits]`.
+- ***Type shape*** — const, mutable, reference, reference/reference (`&&`), pointer, pointer/pointer, const pointer, array `[size]`, bit field `[bits]`. Reference/reference needs reference, as pointer/pointer and const pointer need pointer. The getter and setter of a `T&&` member use `T&`.
 - ***Access*** — private / protected / public.
 - ***Static*** — the member is class-wide (one shared instance).
 - ***Serialize*** — include the member in the generated `Serialize` body (streamed with its version — chapter 13).
@@ -898,7 +898,7 @@ Each dialog is described field by field. A **bold** label is a field you fill in
 
 ![](images/Method_Dialog.png)
 
-- **Return type** — the return type and shape.
+- **Return type** — the return type and shape (const, reference, reference/reference `&&`, pointer, pointer/pointer, const pointer).
 - **name** — combo that remembers names used elsewhere (pick `Serialize` and the tool knows the convention).
 - ***Access*** — private / protected / public.
 - ***Static*** — a class-wide method.
@@ -948,7 +948,7 @@ A master checkbox — ***Method has an exception specification (throw clause)***
 
 ![](images/Argument_Dialog.png)
 
-- **Type** — the argument's type and shape (const / ref / pointer / array).
+- **Type** — the argument's type and shape: const, reference, reference/reference (`T&&`, e.g. a move constructor's argument), pointer, pointer/pointer, const pointer, array `[size]`.
 - **name** — the argument name.
 - **Default Value** — the default expression.
 - **Note** — free text.

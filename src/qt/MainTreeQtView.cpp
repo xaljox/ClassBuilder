@@ -1037,54 +1037,125 @@ bool MainTreeQtView::openDiagramViewIfDiagram(Gti* pGti)
     return false;
 }
 
-// One-click "delete the copy operations" on a class:
-//     ClassName(const ClassName& rClassName)             = delete;
-//     ClassName& operator =(const ClassName& rClassName) = delete;
-// Both Declare-on / Implement-off / Delete-on (no body), created as a SINGLE
-// undo step via the same new -> set flags -> Add -> NotifyAddMethod model path
-// the GUI dialogs and the pipe use. pClass is a Class (so also a BaseClass and
-// a Type -- reused as the self-type for the argument and the operator= return).
-static void addDeletedCopyOps(Class* pClass)
+// One-click "delete the copy and move operations" on a class (rule of five):
+//     ClassName(const ClassName& rClassName)              = delete;
+//     ClassName& operator =(const ClassName& rClassName)  = delete;
+//     ClassName(ClassName&& rrClassName)                  = delete;
+//     ClassName& operator =(ClassName&& rrClassName)      = delete;
+// Only the ones the class does not have yet are added: an existing copy / move
+// constructor or assignment -- deleted or with a real implementation -- is
+// left alone, so the menu item never makes a duplicate declaration. All are
+// Declare-on / Implement-off / Delete-on (no body), created as a SINGLE undo
+// step via the same new -> set flags -> Add -> NotifyAddMethod model path the
+// GUI dialogs and the pipe use. pClass is a Class (so also a BaseClass and a
+// Type -- reused as the self-type for the argument and the operator= return).
+namespace
+{
+enum SpecialOp { CopyCtor, CopyAssign, MoveCtor, MoveAssign, SpecialOpCount };
+
+// Which of the four the class already has: a constructor or `operator =` whose
+// single argument is a reference to the class itself; `&&` makes it the move
+// variant (constness is not looked at: `ClassName(ClassName&)` is a copy
+// constructor too).
+void findSpecialOps(Class* pClass, bool has[SpecialOpCount])
+{
+    for (int i = 0; i < SpecialOpCount; ++i)
+        has[i] = false;
+
+    BaseClass::MethodIterator iMethod(pClass);
+    while (++iMethod)
+    {
+        Method* pMethod = iMethod.Get();
+        const bool isCtor = pMethod->IsConstructor();
+        CbString name = pMethod->GetName();
+        name.Remove(' ');
+        if (!isCtor && name != "operator=")
+            continue;
+
+        Argument* pOnly = nullptr;
+        int count = 0;
+        Method::ArgumentIterator iArg(pMethod);
+        while (++iArg)
+        {
+            pOnly = iArg.Get();
+            ++count;
+        }
+        if (count != 1 || pOnly->GetType() != pClass ||
+            !pOnly->GetReference() || pOnly->GetPointer())
+            continue;
+
+        const bool move = pOnly->GetReferenceReference();
+        has[isCtor ? (move ? MoveCtor : CopyCtor)
+                   : (move ? MoveAssign : CopyAssign)] = true;
+    }
+}
+
+bool hasAllSpecialOps(Class* pClass)
+{
+    bool has[SpecialOpCount];
+    findSpecialOps(pClass, has);
+    for (int i = 0; i < SpecialOpCount; ++i)
+        if (!has[i])
+            return false;
+    return true;
+}
+
+// One `= delete`d constructor or `operator =` with a `const ClassName&`
+// (copy) or `ClassName&&` (move) argument.
+void addDeletedSpecialOp(Class* pClass, SpecialOp op)
+{
+    const bool move   = op == MoveCtor || op == MoveAssign;
+    const bool assign = op == CopyAssign || op == MoveAssign;
+
+    Method* pMethod;
+    if (assign)
+    {
+        pMethod = new Method(pClass, pClass);
+        pMethod->SetAccess(PUBLIC);
+        pMethod->SetReference(1);             // ClassName& return
+        pMethod->SetName("operator =");
+        pMethod->SetPure(0);
+    }
+    else
+    {
+        // The Constructor ctor already names it after the class and sets
+        // public access; we do NOT call CreateArguments (that seeds
+        // owned-relation parent pointers we don't want).
+        pMethod = new Constructor(pClass);
+    }
+
+    Argument* pArg = new Argument(pMethod, pClass);
+    pArg->SetConst(!move);
+    pArg->SetReference(1);
+    pArg->SetReferenceReference(move);
+    pArg->SetName(CbString(move ? "rr" : "r") + pClass->GetName());
+
+    pMethod->SetDeclare(1);
+    pMethod->SetImplement(0);
+    pMethod->SetDelete(true);
+    pMethod->SetCode("");
+    pMethod->Add();
+    pClass->NotifyAddMethod(pMethod);
+}
+} // namespace
+
+static void addDeletedCopyMoveOps(Class* pClass)
 {
     if (!pClass)
         return;
 
+    bool has[SpecialOpCount];
+    findSpecialOps(pClass, has);
+    bool any = false;
+    for (int i = 0; i < SpecialOpCount; ++i)
+        any = any || !has[i];
+    if (!any)
+        return;
+
     pClass->GetDataModelDoc()->MarkLastUndo();
-
-    const CbString cls     = pClass->GetName();
-    const CbString argName = CbString("r") + cls;
-
-    // Copy constructor -- one `const ClassName&` argument. The Constructor ctor
-    // already names it after the class and sets public access; we do NOT call
-    // CreateArguments (that seeds owned-relation parent pointers we don't want).
-    Constructor* pCtor = new Constructor(pClass);
-    Argument* pCtorArg = new Argument(pCtor, pClass);
-    pCtorArg->SetConst(1);
-    pCtorArg->SetReference(1);
-    pCtorArg->SetName(argName);
-    pCtor->SetDeclare(1);
-    pCtor->SetImplement(0);
-    pCtor->SetDelete(true);
-    pCtor->SetCode("");
-    pCtor->Add();
-    pClass->NotifyAddMethod(pCtor);
-
-    // Copy assignment -- `ClassName&` return, one `const ClassName&` argument.
-    Method* pAssign = new Method(pClass, pClass);
-    pAssign->SetAccess(PUBLIC);
-    pAssign->SetReference(1);                 // ClassName& return
-    pAssign->SetName("operator =");
-    Argument* pAsgArg = new Argument(pAssign, pClass);
-    pAsgArg->SetConst(1);
-    pAsgArg->SetReference(1);
-    pAsgArg->SetName(argName);
-    pAssign->SetDeclare(1);
-    pAssign->SetImplement(0);
-    pAssign->SetPure(0);
-    pAssign->SetDelete(true);
-    pAssign->SetCode("");
-    pAssign->Add();
-    pClass->NotifyAddMethod(pAssign);
+    for (int i = 0; i < SpecialOpCount; ++i)
+        if (!has[i])
+            addDeletedSpecialOp(pClass, SpecialOp(i));
 }
 
 // The model type + class names, gathered the way the code editors do, so the
@@ -1220,12 +1291,16 @@ void MainTreeQtView::onContextMenu(const QPoint& pos)
     addMenu->addSeparator();
     add(addMenu, "Type",            TreeAction::AddType);
 
-    // One-click deleted copy operations -- only meaningful on a real Class.
+    // One-click deleted copy + move operations -- only meaningful on a real
+    // Class; greyed out once the class has all four.
     QAction* actDeletedCopyOps = nullptr;
     if (pGti->IsClass())
     {
         addMenu->addSeparator();
-        actDeletedCopyOps = addMenu->addAction("Deleted Copy Ctor + operator=");
+        actDeletedCopyOps =
+            addMenu->addAction("Deleted Copy + Move Ctor / operator=");
+        actDeletedCopyOps->setEnabled(
+            !hasAllSpecialOps(static_cast<Class*>(pGti)));
     }
 
     // Print the generated .h / .cpp (only on a real Class) -- the file is made
@@ -1273,10 +1348,11 @@ void MainTreeQtView::onContextMenu(const QPoint& pos)
     if (!chosen)
         return;
 
-    // Special (non-TreeAction) item: create the deleted copy-ctor + operator=.
+    // Special (non-TreeAction) item: add the missing deleted copy / move
+    // constructors and operator=.
     if (chosen == actDeletedCopyOps)
     {
-        addDeletedCopyOps(static_cast<Class*>(pGti));
+        addDeletedCopyMoveOps(static_cast<Class*>(pGti));
         rebuild();
         updateToolBarEnables();
         return;

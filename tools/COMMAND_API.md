@@ -305,7 +305,7 @@ Creates a new member.
 |-------|------|---------|-------|
 | `class` | string | required | |
 | `name` | string | required | must be unique on the class |
-| `type` | string | required | accepts modifiers (`Foo*`, `Foo&`, `Foo[]`, `Foo[N]`); bare type must already exist |
+| `type` | string | required | accepts modifiers (`Foo*`, `Foo**`, `Foo&`, `Foo&&`, `Foo[]`, `Foo[N]`); bare type must already exist |
 | `access` | `"public"` \| `"protected"` \| `"private"` | `"private"` | |
 | `static` | bool | `false` | |
 | `constexpr` | bool | `false` | `static constexpr T _x = <initialization>;` in the class, no definition in the `.cpp`. Static members only (refused otherwise). The result carries a `warning` when the initialization is empty or calls a method of the same class (see `set_member_constexpr`) |
@@ -351,7 +351,7 @@ Creates a new method on the class. Goes through the same path as a GUI add — u
 |-------|------|---------|-------|
 | `class` | string | required | |
 | `name` | string | required | |
-| `return_type` | string | `"void"` | type modifiers (`*`, `&`, `[]`, `[N]`) parsed from string |
+| `return_type` | string | `"void"` | type modifiers (`*`, `**`, `&`, `&&`, `[]`, `[N]`) parsed from string |
 | `args` | array | `[]` | each `{name, type, default?}` |
 | `access` | `"public"`\|`"protected"`\|`"private"` | `"public"` | |
 | `virtual`, `static`, `const`, `pure` | bool | `false` | `static` excludes the other three (error), as in the Method dialog |
@@ -1145,9 +1145,12 @@ Replaces the active doc's contents from `path` via the CbArchive code path. **Cr
 ## Type-modifier syntax
 
 `return_type` and argument `type` strings accept modifiers parsed by `ParseTypeString`:
-- `Foo*`, `Foo**` — pointer / pointer-to-pointer
-- `Foo&` — reference
+- `Foo*`, `Foo**` — pointer / pointer-to-pointer (Pointer + Pointer/Pointer in the dialogs)
+- `Foo&`, `Foo&&` — reference / rvalue reference (Reference + Reference/Reference; `Variable::_referenceReference`, .cbz format 5)
 - `Foo[]`, `Foo[N]` — array / sized array
+- combined, reference outermost: `Foo*&`, `Foo*&&`, `Foo**&`, `Foo**&&`
+
+Refused, as the dialogs grey them out (C++ does not allow them): an array of references (`Foo&[N]`-style: array together with `&` / `&&`), a reference to `void` (`void&`, `void&&`; `void*&` is fine) and, in `set_member_type`, a reference type for a `mutable` member. `add_method` / `add_constructor` check every argument before anything is created.
 
 The bare type name (without modifiers) must already exist in the model's Type list — `add_method` does **not** auto-create types.
 

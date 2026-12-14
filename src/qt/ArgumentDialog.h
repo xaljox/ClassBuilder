@@ -27,12 +27,19 @@ private:
     void onTypeChanged();
     void onArrayToggled();
     void onPointerToggled();
+    void onReferenceToggled();
+    void applyShapeRules();
     void onUpdateName();
     void accept() override;
     bool applyFieldChanges();      // the MFC CArgumentDialog::Update
 
     Ui::ArgumentDialog* _ui;
     Argument* _pArgument;
+    // What the method kind allows (set by onTypeChanged); applyShapeRules
+    // narrows it further for the type shapes C++ refuses.
+    bool      _arrayAllowed = true;
+    bool      _referenceAllowed = true;
+    bool      _inShapeRules = false;
     QString   _prevType;           // type as of the last onUpdateName
     bool      _changed = false;
 };
