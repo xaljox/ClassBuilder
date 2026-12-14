@@ -196,9 +196,9 @@ colour space it has already released. That used to work only because CoreGraphic
 cached the colour space. Fixed by
 [qt-patches/qtbase-6.11.1-cgimage-colorspace-uaf.patch](qt-patches/qtbase-6.11.1-cgimage-colorspace-uaf.patch)
 (Darwin-only code: Windows/Linux don't need it). **Every macOS Qt build CB links
-must carry it**: the static arm64 `~/Qt-6.11.1-static-13` has it (rebuilt
-2026-12-14); the static x86_64 and the shared dev Qt use the same patched source
-but still need a rebuild. It is not known whether a newer Qt fixes this, so the
+must carry it**: the static arm64 `~/Qt-6.11.1-static-13`, the static x86_64
+`~/Qt-6.11.1-static-13-x64` and the shared dev `~/Qt-6.11.1-patched` all have it
+(rebuilt 2026-12-14). It is not known whether a newer Qt fixes this, so the
 local patched Qt does not simply go away with brew's 6.11.2. Before moving to a
 newer Qt (6.12 is the plan, once it is out and stable), check that function in
 `src/gui/painting/qcoregraphics.mm`.
