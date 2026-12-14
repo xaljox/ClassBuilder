@@ -43,6 +43,14 @@ if(NOT DEFINED CB_DEBUG_FORMAT)
 endif()
 set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug>:${CB_DEBUG_FORMAT}>")
 
+# /MP -- compile a target's sources in parallel. The Visual Studio generator runs
+# ONE cl.exe per project and, without /MP, that cl.exe compiles the ~300 model
+# files one by one (a full rebuild left most cores idle). Ninja already runs one
+# cl.exe per file and ignores it. Safe with /Z7: no shared .pdb to race on.
+if(MSVC)
+    add_compile_options(/MP)
+endif()
+
 # Static CRT (/MT, /MTd) -- links the MSVC runtime INTO the EXE so the ship needs
 # no VC++ redistributable. Pairs with the static-runtime Qt at C:/Qt-static-mt.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
